@@ -61,7 +61,7 @@ async function readDossier(ref:EventRef,author:string):Promise<Dossier>{
   return {event,entries:[...latest.values()].filter(e=>!e.deleted),history,author};
 }
 function clean(data:EntryData):EntryData {
-  if(!sections.some(s=>s.id===data.section&&s.id!=="history"))throw new Error("Separador inválido.");
+  if(!sections.some(s=>s.id!=="history"&&s.id===data.section))throw new Error("Separador inválido.");
   const v=(s:unknown,n:number)=>{if(typeof s!=="string"||s.length>n)throw new Error("Texto demasiado longo ou inválido.");return s.trim();};
   const result={section:data.section,title:v(data.title,300),body:v(data.body,30000),time:v(data.time,5),day:v(data.day,10),owner:v(data.owner,200),due:v(data.due,10),url:v(data.url,3000),done:data.done===true,important:data.important===true};
   if(!result.title&&!result.body&&!result.url)throw new Error("Escreve um título, anotação ou link.");
