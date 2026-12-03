@@ -3,6 +3,7 @@ import { createClient } from "@libsql/client";
 import { randomUUID } from "node:crypto";
 import { dossierUser } from "./session";
 import { getMateriaisReservadosResumoEvento } from "../actions";
+import { extraKeys, type ExtraFields } from "./formFields";
 import { sections, safeUrl, type EventRef, type EntryData, type Entry, type Dossier, type EventSummary } from "./types";
 
 const db = createClient({url:process.env.TURSO_DATABASE_URL!, authToken:process.env.TURSO_AUTH_TOKEN!});
@@ -64,11 +65,19 @@ function clean(data:EntryData):EntryData {
   if(!sections.some(s=>s.id!=="history"&&s.id===data.section))throw new Error("Separador inválido.");
   const v=(s:unknown,n:number)=>{if(typeof s!=="string"||s.length>n)throw new Error("Texto demasiado longo ou inválido.");return s.trim();};
   const result={section:data.section,title:v(data.title,300),body:v(data.body,30000),time:v(data.time,5),day:v(data.day,10),owner:v(data.owner,200),due:v(data.due,10),url:v(data.url,3000),done:data.done===true,important:data.important===true};
-  if(!result.title&&!result.body&&!result.url)throw new Error("Escreve um título, anotação ou link.");
+  const extra:ExtraFields={};
+  for(const key of extraKeys){
+    const value=data.extra?.[key]; if(value===undefined)continue;
+    const cleaned=v(value,500); if(!cleaned)continue;
+    if(["endTime","arrival","departure"].includes(key)&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(cleaned))throw new Error("Horário inválido.");
+    if(key==="receivedOn"&&!/^\d{4}-\d{2}-\d{2}$/.test(cleaned))throw new Error("Data inválida.");
+    extra[key]=cleaned;
+  }
+  if(!result.title&&!result.body&&!result.url&&!Object.keys(extra).length)throw new Error("Escreve um título, anotação ou link.");
   if(result.url&&!safeUrl(result.url))throw new Error("Usa um link completo http:// ou https://.");
   if(result.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(result.time))throw new Error("Horário inválido.");
   for(const date of [result.day,result.due])if(date&&!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error("Data inválida.");
-  return result;
+  return {...result,extra};
 }
 type Result={success:true;data:Dossier}|{success:false;message:string};
 export async function loadDossier(ref:EventRef):Promise<Result>{
