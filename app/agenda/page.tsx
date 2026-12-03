@@ -249,14 +249,33 @@ const getColors = (lightTheme: boolean) => lightTheme ? C_Light : C;
 function toIsoDate(s: string) {
   if (!s) return "";
   const v = s.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
-  const m = v.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  const iso = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|[T ])/);
+  if (iso) return `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`;
+  const m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:$|[T ])/);
+  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
   return v;
 }
 function monthKey(s: string) {
   const iso = toIsoDate(s);
   return /^\d{4}-\d{2}/.test(iso) ? iso.slice(0, 7) : "";
+}
+// Include empty months in the current and next calendar years, retaining all
+// historical and future months returned by the database.
+function agendaMonthTabs(existing: string[], selected: string, now = new Date()) {
+  const months = new Set(existing.filter(m => /^\d{4}-(0[1-9]|1[0-2])$/.test(m)));
+  for (let year = now.getFullYear(); year <= now.getFullYear() + 1; year++) {
+    for (let month = 1; month <= 12; month++) months.add(`${year}-${String(month).padStart(2, "0")}`);
+  }
+  months.add(selected);
+  return [...months].sort();
+}
+function localAgendaDate(now = new Date()) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+function validAgendaDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00`);
+  return !Number.isNaN(date.getTime()) && localAgendaDate(date) === value;
 }
 function fmtDate(s: string) {
   if (!s) return "—";
@@ -333,6 +352,9 @@ export default function AgendaPage() {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   });
   const [availableMonths, setAvailableMonths] = useState<string[]>([]);
+  const desktopMonthsRef = useRef<HTMLDivElement>(null);
+  const mobileMonthsRef = useRef<HTMLDivElement>(null);
+  const loadSequence = useRef(0);
   const [lookupsLoaded, setLookupsLoaded] = useState(false);
   const [lookupsLoading, setLookupsLoading] = useState(false);
   const [modal, setModal] = useState<{ open: boolean; editing: AgendaEvent | null }>({ open: false, editing: null });
@@ -423,10 +445,25 @@ export default function AgendaPage() {
   }, [lookupsLoaded, lookupsLoading]);
 
   const load = useCallback(async (nameOverride?: string, monthOverride?: string) => {
+    const request = ++loadSequence.current;
     setLoading(true);
     const targetMonth = monthOverride || selectedMonth;
-    const bundle = await getAgendaPageBundle(nameOverride || userName || 'Admin', targetMonth);
-    if (!bundle.success) { setLoading(false); return; }
+    let bundle: Awaited<ReturnType<typeof getAgendaPageBundle>>;
+    try {
+      bundle = await getAgendaPageBundle(nameOverride || userName || 'Admin', targetMonth);
+    } catch (error) {
+      console.error("Erro ao carregar Agenda", error);
+      if (request === loadSequence.current) {
+        setEvents([]); setConfirmedLeads([]); setArtistasMap({}); setConflictOverrides([]);
+        setLoading(false); showToast("Não foi possível carregar a agenda.");
+      }
+      return;
+    }
+    if (request !== loadSequence.current) return;
+    if (!bundle.success) {
+      setEvents([]); setConfirmedLeads([]); setArtistasMap({}); setConflictOverrides([]);
+      setLoading(false); showToast("Não foi possível carregar a agenda."); return;
+    }
     const r = bundle.agenda;
     const ar = bundle.artistas;
     const lr = bundle.leads;
@@ -995,13 +1032,15 @@ export default function AgendaPage() {
     setBudgetOpen(false);
     setUseMaterials(false);
     setMarketingRequested(false);
-    setForm({ ...emptyForm, date: new Date().toISOString().split("T")[0] });
+    const today = localAgendaDate();
+    const defaultDate = today.startsWith(`${selectedMonth}-`) ? today : `${selectedMonth}-01`;
+    setForm({ ...emptyForm, date: defaultDate });
     setArtists([emptyArtist()]);
     setClienteSearch("");
     setClienteDropOpen(false);
     setClienteCreating(false);
     setIsResidencia(false);
-    setResidenciaDates([new Date().toISOString().split("T")[0]]);
+    setResidenciaDates([defaultDate]);
     setSelectedPackIds([]);
     setMateriaisReservadosResumo([]);
     setLoadingMateriaisResumo(false);
@@ -1015,7 +1054,7 @@ export default function AgendaPage() {
     setMarketingRequested(false);
     getMarketingPresence(e.id).then(r => { if (r.success) setMarketingRequested(r.requested); });
     setForm({
-      title: e.title, date: e.event_date, time: e.time_range || "",
+      title: e.title, date: toIsoDate(e.event_date), time: e.time_range || "",
       tipo: e.tipo || "", bill: String(e.bill || 0), valor_recebido: String(e.valor_recebido || 0),
       billing_status: e.billing_status || "Contacto",
       cliente_nome: e.cliente_nome || "",
@@ -1074,6 +1113,11 @@ export default function AgendaPage() {
 
   const handleSave = async () => {
     if (!form.title.trim()) { showToast("Título obrigatório"); return; }
+    const datesToSave = !modal.editing && isResidencia && residenciaDates.length > 0
+      ? residenciaDates.filter(d => d.trim()) : [form.date];
+    if (!datesToSave.length || datesToSave.some(d => !validAgendaDate(d))) {
+      showToast("Seleciona uma data válida para o evento."); return;
+    }
     setSaving(true);
     const cleanTitle = form.title.trim().replace(/^\p{Emoji}+\s*/u, "");
     const data = {
@@ -1117,6 +1161,7 @@ export default function AgendaPage() {
 
     try {
       let feedback = "Evento guardado";
+      let savedMonth = monthKey(form.date);
       if (modal.editing) {
         const updateRes = await updateAgendaEvent(modal.editing.id, data);
         if (!updateRes.success) throw new Error("Não foi possível atualizar o evento.");
@@ -1128,12 +1173,13 @@ export default function AgendaPage() {
         if (!marketing.success) throw new Error(marketing.message || "Erro no pedido de Marketing.");
         feedback = marketingRequested ? marketing.message : "Evento atualizado";
       } else {
-        const dates = isResidencia && residenciaDates.length > 0 ? residenciaDates.filter(d => d.trim()) : [form.date];
+        const dates = datesToSave;
         let created = 0;
         const warnings: string[] = [];
         for (const d of dates) {
           const res = await createAgendaEvent({ ...data, date: d });
           if (!res.success || !res.id) { warnings.push(`Evento ${d}: não foi possível criar`); continue; }
+          if (created === 0) savedMonth = monthKey(d);
           created++;
           await syncArtistasEvento(res.id, cleanTitle, d, validArtists);
           await reservarPacksEvento(res.id, cleanTitle);
@@ -1146,7 +1192,12 @@ export default function AgendaPage() {
         feedback = `${created} evento${created !== 1 ? "s" : ""} criado${created !== 1 ? "s" : ""}${marketingRequested ? " · pedidos de Marketing processados" : ""}${warnings.length ? ` · ${warnings.join(" · ")}` : ""}`;
       }
       closeModal();
-      await load(undefined, selectedMonth);
+      // A newly created or moved event should be shown in its actual month.
+      if (savedMonth && savedMonth !== selectedMonth) {
+        setSelectedMonth(savedMonth);
+      } else {
+        await load(undefined, selectedMonth);
+      }
       showToast(feedback, undefined, marketingRequested ? 10000 : 4000);
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Erro ao guardar o evento.", undefined, 10000);
@@ -1180,7 +1231,14 @@ export default function AgendaPage() {
   };
   const handleDelete = async (id: number) => {
     if (!confirm("Eliminar este evento definitivamente?")) return;
-    await deleteAgendaEvent(id); showToast("Evento eliminado"); load(undefined, selectedMonth);
+    try {
+      const result = await deleteAgendaEvent(id);
+      if (!result.success) { showToast("Não foi possível eliminar o evento."); return; }
+      showToast("Evento eliminado"); await load(undefined, selectedMonth);
+    } catch (error) {
+      console.error("Erro ao eliminar evento", error);
+      showToast("Não foi possível eliminar o evento.");
+    }
   };
   const handleCancelFromModal = async () => {
     if (modal.editing && !cancellingId) {
@@ -1449,11 +1507,21 @@ export default function AgendaPage() {
     </div>
   );
 
-  const monthTabs = availableMonths.length ? availableMonths : Array.from(new Set([
-    ...events.map(e => e.event_date.slice(0, 7)),
-    ...confirmedLeads.map(l => l.event_date.slice(0, 7)),
-    selectedMonth,
-  ])).filter(Boolean).sort();
+  const monthTabs = agendaMonthTabs([
+    ...availableMonths,
+    ...events.map(e => monthKey(e.event_date)),
+    ...confirmedLeads.map(l => monthKey(l.event_date)),
+  ], selectedMonth);
+  const monthTabCount = monthTabs.length;
+  useEffect(() => {
+    // Scroll only the month strip, never the main page or agenda table.
+    if (loading || modal.open || materialModal.open) return;
+    for (const strip of [desktopMonthsRef.current, mobileMonthsRef.current]) {
+      if (!strip || !strip.clientWidth) continue;
+      const active = strip.querySelector<HTMLElement>('[aria-current="date"]');
+      if (active) strip.scrollLeft = active.offsetLeft - strip.clientWidth / 2 + active.offsetWidth / 2;
+    }
+  }, [selectedMonth, loading, monthTabCount, modal.open, materialModal.open]);
   const monthLabel = (ym: string) => {
     const [y, m] = ym.split("-");
     const d = new Date(Number(y), Number(m) - 1, 1);
@@ -1742,7 +1810,7 @@ export default function AgendaPage() {
 
   if (loading) return <Loading />;
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = localAgendaDate();
   // Colors resolved near theme state so all render helpers can use them safely.
   const bsColors: Record<string, string> = {
     "Contacto": "var(--theme-text-muted)", "Proposta Enviada": Colors.blue,
@@ -1755,12 +1823,12 @@ export default function AgendaPage() {
     <>
     {/* ═══ DESKTOP ═══ */}
     {!modal.open && !materialModal.open && (
-    <div className="mob-page-desktop" style={{ minHeight: "100vh", background: lightTheme ? "#FFFBF7" : "var(--theme-bg)", color: lightTheme ? Colors.textPrimary : Colors.textPrimary, fontFamily: "'Montserrat','Helvetica Neue',sans-serif", opacity: mounted ? 1 : 0, transition: "opacity 0.6s ease" }}>
+    <div className="mob-page-desktop agenda-desktop" style={{ minHeight: "100vh", background: lightTheme ? "#FFFBF7" : "var(--theme-bg)", color: lightTheme ? Colors.textPrimary : Colors.textPrimary, fontFamily: "'Montserrat','Helvetica Neue',sans-serif", opacity: mounted ? 1 : 0, transition: "opacity 0.6s ease" }}>
       <DesktopNav userName={userName} active="agenda" onLogout={() => { localStorage.removeItem("lle_user"); router.push("/"); }} />
 
-      <main style={{ padding: "2.75rem 3.25rem", maxWidth: "1500px", margin: "0 auto" }}>
+      <main className="agenda-main" style={{ padding: "2.75rem 3.25rem", maxWidth: "1800px", margin: "0 auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
-          <p style={{ fontSize: "11px", letterSpacing: "0.4em", color: Colors.textSec, textTransform: "uppercase", fontWeight: 600 }}>Agenda 2026</p>
+          <p style={{ fontSize: "11px", letterSpacing: "0.4em", color: Colors.textSec, textTransform: "uppercase", fontWeight: 600 }}>Agenda {selectedMonth.slice(0, 4)}</p>
           <div style={{ display: "flex", gap: "0.95rem", alignItems: "center" }}>
             <ThemeSwitcher lightTheme={lightTheme} setLightTheme={setLightTheme} />
             <button
@@ -1788,14 +1856,14 @@ export default function AgendaPage() {
 
         <div style={{ background: Colors.surface, border: `1px solid ${Colors.borderDim}`, position: "relative" }}>
           <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: "1px", background: "linear-gradient(90deg, transparent, var(--theme-accent), transparent)" }} />
-          <div style={{ display: "flex", gap: 0, borderBottom: `1px solid ${Colors.borderDim}`, overflowX: "auto" }}>
+          <div ref={desktopMonthsRef} className="agenda-month-strip" style={{ display: "flex", gap: 0, borderBottom: `1px solid ${Colors.borderDim}`, overflowX: "auto" }}>
             {monthTabs.map(ym => (
-              <button key={ym} onClick={() => setSelectedMonth(ym)} style={{ background: selectedMonth === ym ? "rgba(var(--theme-accent-rgb),0.08)" : "transparent", border: "none", borderRight: `1px solid ${Colors.borderDim}`, borderBottom: selectedMonth === ym ? `1px solid ${Colors.gold}` : "none", color: selectedMonth === ym ? Colors.gold : Colors.textMuted, fontSize: "10px", letterSpacing: "0.3em", padding: "0.75rem 1.25rem", cursor: "pointer", fontFamily: "inherit", textTransform: "capitalize", fontWeight: selectedMonth === ym ? 700 : 400, whiteSpace: "nowrap", transition: "all 0.2s" }}>
+              <button key={ym} aria-current={selectedMonth === ym ? "date" : undefined} onClick={() => setSelectedMonth(ym)} style={{ background: selectedMonth === ym ? "rgba(var(--theme-accent-rgb),0.08)" : "transparent", border: "none", borderRight: `1px solid ${Colors.borderDim}`, borderBottom: selectedMonth === ym ? `1px solid ${Colors.gold}` : "none", color: selectedMonth === ym ? Colors.gold : Colors.textMuted, fontSize: "10px", letterSpacing: "0.3em", padding: "0.75rem 1.25rem", cursor: "pointer", fontFamily: "inherit", textTransform: "capitalize", fontWeight: selectedMonth === ym ? 700 : 400, whiteSpace: "nowrap", transition: "all 0.2s" }}>
                 {monthLabel(ym)}
               </button>
             ))}
           </div>
-          <div style={{ display: "flex", gap: "0", borderBottom: `1px solid ${Colors.borderDim}` }}>
+          <div className="agenda-filters" style={{ display: "flex", gap: "0", borderBottom: `1px solid ${Colors.borderDim}` }}>
             <input
               value={search} onChange={e => setSearch(e.target.value)}
               placeholder="Pesquisar evento..."
@@ -1834,8 +1902,11 @@ export default function AgendaPage() {
               >✕</button>
             )}
           </div>
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <div className="agenda-table-wrap">
+            <table className="agenda-table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+              <colgroup>
+                {[11, 19, 9, 8, 6, 11, 8, 10, 9, 9].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}
+              </colgroup>
               <thead>
                 <tr>
                   {["Data", "Evento", "Hora", "Local", "Equipa", "Artistas", "Modalidade", "Estado", "Faturação", "Ações"].map((h, i) => (
@@ -1850,7 +1921,7 @@ export default function AgendaPage() {
                     return (
                       <tr key={`folga-${row.date}`} style={{ opacity: 0.38, background: isFolgaToday ? "rgba(var(--theme-accent-rgb),0.04)" : undefined }}>
                         <td style={{ ...createTdStyle(lightTheme, { nowrap: true }), color: isFolgaToday ? "var(--theme-accent)" : undefined, fontWeight: isFolgaToday ? 700 : undefined }}>{fmtDate(row.date)}</td>
-                        <td colSpan={8} style={{ ...createTdStyle(lightTheme, {}), fontSize: "12px", color: Colors.textMuted, letterSpacing: "0.2em", fontStyle: "italic" }}>
+                        <td colSpan={9} style={{ ...createTdStyle(lightTheme, {}), fontSize: "12px", color: Colors.textMuted, letterSpacing: "0.2em", fontStyle: "italic" }}>
                           ⛱️ Folga
                         </td>
                       </tr>
@@ -1858,7 +1929,7 @@ export default function AgendaPage() {
                   }
                   if (row.kind === "lead") {
                     const l = row.data;
-                    const isLeadToday = l.event_date === todayStr;
+                    const isLeadToday = toIsoDate(l.event_date) === todayStr;
                     return (
                       <tr key={`lead-${l.id}`} style={{ background: isLeadToday ? "rgba(var(--theme-accent-rgb),0.07)" : "rgba(var(--theme-accent-rgb),0.04)", borderLeft: isLeadToday ? `3px solid ${Colors.gold}` : `2px solid rgba(var(--theme-accent-rgb),0.35)` }}>
                         <td style={{ ...createTdStyle(lightTheme, { nowrap: true }), color: isLeadToday ? Colors.gold : undefined, fontWeight: isLeadToday ? 700 : undefined }}>{fmtDate(l.event_date)}</td>
@@ -1873,7 +1944,7 @@ export default function AgendaPage() {
                             <ConflictAlert conflicts={conflictsForLead(l)} />
                           </div>
                         </td>
-                        <td style={createTdStyle(lightTheme, { muted: true })} colSpan={3}>—</td>
+                        <td style={createTdStyle(lightTheme, { muted: true })} colSpan={4}>—</td>
                         <td style={createTdStyle(lightTheme, { muted: true })}>
                           <span style={{ fontSize: "11px", color: Colors.textMuted }}>{l.modalidade || "Fatura"}</span>
                         </td>
@@ -1891,7 +1962,7 @@ export default function AgendaPage() {
                           ) : "—")}
                         </td>
                         <td style={{ padding: "0.85rem 1.25rem", textAlign: "right" }}>
-                          <div style={{ display: "flex", gap: "4px", justifyContent: "flex-end", alignItems: "center" }}>
+                          <div className="agenda-row-actions" style={{ display: "flex", gap: "4px", justifyContent: "flex-end", alignItems: "center" }}>
                             <button
                               title="Converter para evento"
                               onClick={() => handleLeadConvert(l)}
@@ -1905,7 +1976,7 @@ export default function AgendaPage() {
                   }
                   // kind === "event"
                   const e = row.data;
-                  const isEventToday = e.event_date === todayStr;
+                  const isEventToday = toIsoDate(e.event_date) === todayStr;
                   return (
                   <tr key={e.id} style={{ opacity: e.cancelled ? 0.45 : 1, background: isEventToday ? "rgba(var(--theme-accent-rgb),0.06)" : undefined, borderLeft: isEventToday ? `3px solid ${Colors.gold}` : undefined }}>
                     <td style={{ ...createTdStyle(lightTheme, { nowrap: true }), color: isEventToday ? Colors.gold : undefined, fontWeight: isEventToday ? 700 : undefined }}>{fmtDate(e.event_date)}</td>
@@ -1985,7 +2056,7 @@ export default function AgendaPage() {
                     </td>
                     <td style={{ padding: "0.85rem 1.25rem", textAlign: "right" }}>
                       {userRole !== "limited_novalues" && (
-                      <div style={{ display: "flex", gap: "4px", justifyContent: "flex-end" }}>
+                      <div className="agenda-row-actions" style={{ display: "flex", gap: "4px", justifyContent: "flex-end" }}>
                         {(e.material_count || 0) > 0 && (
                           <IconBtn
                             title="Ver materiais do evento"
@@ -2007,7 +2078,7 @@ export default function AgendaPage() {
                   );
                 })}
                 {allRows.length === 0 && (
-                  <tr><td colSpan={9} style={{ textAlign: "center", padding: "3rem", fontSize: "13px", color: Colors.textMuted, letterSpacing: "0.2em" }}>Sem eventos encontrados</td></tr>
+                  <tr><td colSpan={10} style={{ textAlign: "center", padding: "3rem", fontSize: "13px", color: Colors.textMuted, letterSpacing: "0.2em" }}>Sem eventos encontrados</td></tr>
                 )}
               </tbody>
             </table>
@@ -2019,7 +2090,7 @@ export default function AgendaPage() {
 
     {/* ═══ MOBILE ═══ */}
     {!modal.open && !materialModal.open && (
-    <div className="mob-shell" style={{ fontFamily: "'Montserrat','Helvetica Neue',sans-serif", color: "var(--theme-text)", opacity: mounted ? 1 : 0, transition: "opacity 0.6s ease" }}>
+    <div className="mob-shell agenda-mobile" style={{ fontFamily: "'Montserrat','Helvetica Neue',sans-serif", color: "var(--theme-text)", opacity: mounted ? 1 : 0, transition: "opacity 0.6s ease" }}>
       {/* Mobile top nav */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0.9rem 1.1rem", borderBottom: "1px solid var(--theme-border)", background: "var(--theme-nav-bg)", backdropFilter: "blur(12px)", position: "sticky", top: 0, zIndex: 10, flexShrink: 0 }}>
         <span style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: "1.2rem", letterSpacing: "0.35em", color: "var(--theme-accent)", fontWeight: 300 }}>LLE</span>
@@ -2030,10 +2101,10 @@ export default function AgendaPage() {
       </div>
 
       {/* Month pills */}
-      <div className="mob-months">
+      <div ref={mobileMonthsRef} className="mob-months agenda-month-strip">
         {monthTabs.map(ym => (
-          <button key={ym} className={`mob-mpill${selectedMonth === ym ? " active" : ""}`} onClick={() => setSelectedMonth(ym)}>
-            {monthLabel(ym).split(" ")[0]}
+          <button key={ym} aria-current={selectedMonth === ym ? "date" : undefined} className={`mob-mpill${selectedMonth === ym ? " active" : ""}`} onClick={() => setSelectedMonth(ym)}>
+            {monthLabel(ym)}
           </button>
         ))}
       </div>
@@ -2139,8 +2210,8 @@ export default function AgendaPage() {
           }
           if (row.kind === "lead") {
             const l = row.data;
-            const d = new Date(l.event_date + "T00:00:00");
-            const isToday = l.event_date === todayStr;
+            const d = new Date(toIsoDate(l.event_date) + "T00:00:00");
+            const isToday = toIsoDate(l.event_date) === todayStr;
             return (
               <div key={`l-${l.id}`} className={`mob-card is-lead${isToday ? " is-today" : ""}`}>
                 <div className="mob-date-bubble">
@@ -2175,8 +2246,8 @@ export default function AgendaPage() {
             );
           }
           const e = row.data;
-          const d = new Date(e.event_date + "T00:00:00");
-          const isToday = e.event_date === todayStr;
+          const d = new Date(toIsoDate(e.event_date) + "T00:00:00");
+          const isToday = toIsoDate(e.event_date) === todayStr;
           const evArtists = (artistasMap[e.id] || []).filter((a:any) => a.nome.trim());
           const bs = e.billing_status || "Contacto";
           const bsColor = e.cancelled ? Colors.red : (bsColors[bs] || "var(--theme-text-subtle)");
@@ -2242,7 +2313,12 @@ export default function AgendaPage() {
                         <svg width="14" height="14" viewBox="0 0 16 16" stroke="currentColor" fill="none" strokeWidth="2"><circle cx="8" cy="8" r="6" /><path d="M5 5l6 6M11 5l-6 6" /></svg>
                       </button>
                 )}
-                <svg className="mob-card-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 4 10 8 6 12"/></svg>
+                {userRole !== "limited_novalues" && (
+                  <div className="agenda-row-actions" style={{ display: "flex", gap: "4px", justifyContent: "flex-end" }}>
+                    <IconBtn title="Editar" onClick={() => openEdit(e)} icon="edit" />
+                    <IconBtn title="Eliminar" onClick={() => handleDelete(e.id)} icon="delete" danger />
+                  </div>
+                )}
               </div>
             </div>
           );
@@ -2449,7 +2525,7 @@ export default function AgendaPage() {
                           )}
                         </div>
                       ))}
-                      <button type="button" onClick={() => setResidenciaDates(prev => [...prev, prev[prev.length - 1] || new Date().toISOString().split("T")[0]])} style={{ ...btnSecStyle, fontSize: "10px", padding: "0.4rem 0.9rem", alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "5px" }}>
+                      <button type="button" onClick={() => setResidenciaDates(prev => [...prev, prev[prev.length - 1] || form.date || `${selectedMonth}-01`])} style={{ ...btnSecStyle, fontSize: "10px", padding: "0.4rem 0.9rem", alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "5px" }}>
                         <svg width="8" height="8" viewBox="0 0 10 10" stroke="currentColor" fill="none" strokeWidth="2.5"><line x1="5" y1="1" x2="5" y2="9" /><line x1="1" y1="5" x2="9" y2="5" /></svg>
                         Adicionar data
                       </button>
@@ -3180,7 +3256,7 @@ function IconBtn({ title, onClick, icon, danger, success, disabled }: { title: s
   };
   const color = danger ? "var(--theme-danger)" : success ? "var(--theme-success)" : "var(--theme-text-subtle)";
   return (
-    <button title={title} onClick={onClick} disabled={disabled} style={{ background: "transparent", border: "none", cursor: disabled ? "default" : "pointer", padding: "5px", color, opacity: disabled ? 0.4 : 1, transition: "color 0.15s" }}>
+    <button type="button" className="agenda-icon-btn" title={title} aria-label={title} onClick={onClick} disabled={disabled} style={{ background: "transparent", border: "1px solid var(--theme-border)", cursor: disabled ? "default" : "pointer", padding: "5px", color: danger || success ? color : "var(--theme-text-secondary)", opacity: disabled ? 0.4 : 1, transition: "color 0.15s" }}>
       {icons[icon]}
     </button>
   );
