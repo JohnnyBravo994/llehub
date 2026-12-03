@@ -1,5 +1,7 @@
 "use client";
 
+import { logoutLle } from "../dossier/auth";
+
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import MobTabBar from "../MobTabBar";
@@ -105,7 +107,7 @@ export default function PacksPage() {
 
   return <>
     <div className="desk-shell" style={{ minHeight: "100vh", background: C.bg, color: C.text, opacity: mounted ? 1 : 0 }}>
-      <DesktopNav userName={userName} active="packs" onLogout={() => { localStorage.removeItem("lle_user"); router.push("/"); }} />
+      <DesktopNav userName={userName} active="packs" onLogout={async () => { localStorage.removeItem("lle_user"); try { await logoutLle(); } catch { /* local logout remains available */ } router.push("/"); }} />
       <main style={{ marginLeft: 0, padding: "2.75rem 3rem", maxWidth: 1560 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 20, marginBottom: 24 }}>
           <div><div style={{ fontSize: 11, letterSpacing: ".26em", textTransform: "uppercase", color: C.accent }}>Produtos comerciais</div><h1 style={{ margin: "8px 0 6px", fontFamily: "'Cormorant Garamond',serif", fontWeight: 400, fontSize: 38 }}>Packs</h1><p style={{ margin: 0, color: C.muted, fontSize: 13 }}>Preço próprio do pack + composição por skills e materiais. Standalones continuam a vir de Colaboradores.</p></div>

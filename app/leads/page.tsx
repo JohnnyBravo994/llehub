@@ -1,5 +1,8 @@
 "use client";
 
+import { logoutLle } from "../dossier/auth";
+
+import DossierButton from "../dossier/DossierButton";
 import MobTabBar from "../MobTabBar";
 import DesktopNav from "../DesktopNav";
 
@@ -1179,7 +1182,7 @@ export default function LeadsPage() {
     {/* ═══ DESKTOP ═══ */}
     {!modal.open && (
     <div className="mob-page-desktop" style={{ minHeight: "100vh", background: C.pageBg, color: C.textPrimary, fontFamily: "'Montserrat','Helvetica Neue',sans-serif", opacity: mounted ? 1 : 0, transition: "opacity 0.6s ease" }}>
-      <DesktopNav userName={userName} active="leads" onLogout={() => { localStorage.removeItem("lle_user"); router.push("/"); }} />
+      <DesktopNav userName={userName} active="leads" onLogout={async () => { localStorage.removeItem("lle_user"); try { await logoutLle(); } catch { /* local logout remains available */ } router.push("/"); }} />
 
       <main style={{ padding: "2.75rem 3.25rem", maxWidth: "1500px", margin: "0 auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
@@ -1362,6 +1365,7 @@ export default function LeadsPage() {
                   <div className="mob-card-body">
                     <div className={`mob-card-title${l.cancelled?" cancelled":""}`}>{l.title}</div>
                     <ConflictAlert conflicts={conflictsForLead(l)} />
+                    {userRole !== "limited_novalues" && <div><DossierButton source="lead" id={l.id}/><DossierButton source="lead" id={l.id} quick/></div>}
                     {l.local && <div className="mob-card-meta" style={{color:"var(--theme-accent)"}}>📍 {l.local}</div>}
                     {l.cliente_nome && <div className="mob-card-meta">👤 {displayClienteNome(l, clientes)}</div>}
                     {l.notas && <div className="mob-card-meta" style={{fontStyle:"italic", marginTop:2}}>"{l.notas}"</div>}

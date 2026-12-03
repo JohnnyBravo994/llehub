@@ -1,5 +1,7 @@
 "use client";
 
+import { logoutLle } from "../dossier/auth";
+
 import MobTabBar from "../MobTabBar";
 import DesktopNav from "../DesktopNav";
 
@@ -364,7 +366,7 @@ export default function ColaboradoresPage() {
     {/* ═══ DESKTOP ═══ */}
     {!modal.open && (
     <div className="mob-page-desktop" style={{ minHeight: "100vh", background: C.pageBg, color: C.textPrimary, fontFamily: "'Montserrat','Helvetica Neue',sans-serif", opacity: mounted ? 1 : 0, transition: "opacity 0.6s ease", overflowX: "hidden" }}>
-      <DesktopNav userName={userName} active="colaboradores" onLogout={() => { localStorage.removeItem("lle_user"); router.push("/"); }} />
+      <DesktopNav userName={userName} active="colaboradores" onLogout={async () => { localStorage.removeItem("lle_user"); try { await logoutLle(); } catch { /* local logout remains available */ } router.push("/"); }} />
       <main style={{ padding: "2.75rem 3.25rem", maxWidth: "1500px", width: "100%", boxSizing: "border-box", margin: "0 auto", overflowX: "hidden" }}>
 
         {/* Header */}

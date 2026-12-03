@@ -1,5 +1,7 @@
 "use client";
 
+import { logoutLle } from "../dossier/auth";
+
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import DesktopNav from "../DesktopNav";
@@ -145,7 +147,7 @@ export default function MonthlyReportPage() {
   if (!authorized) return null;
   return (
     <div style={{ background: "var(--theme-bg)", color: "var(--theme-text)", minHeight: "100vh", fontFamily: "'Montserrat',sans-serif", opacity: mounted ? 1 : 0 }}>
-      <div className="mob-page-desktop no-print"><DesktopNav userName={userName} active="relatorio-mensal" onLogout={() => { localStorage.removeItem("lle_user"); router.push("/"); }} /></div>
+      <div className="mob-page-desktop no-print"><DesktopNav userName={userName} active="relatorio-mensal" onLogout={async () => { localStorage.removeItem("lle_user"); try { await logoutLle(); } catch { /* local logout remains available */ } router.push("/"); }} /></div>
       <main style={{ maxWidth: 1470, margin: "auto", padding: "2rem 1.2rem 7rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 15 }}>
           <div><div style={{ color: "var(--theme-accent)", fontSize: 11, letterSpacing: "0.3em" }}>LLE · FINANCEIRO</div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { logoutLle } from "../dossier/auth";
+
 import MobTabBar from "../MobTabBar";
 import DesktopNav from "../DesktopNav";
 
@@ -178,7 +180,7 @@ export default function Dashboard() {
     <>
     {/* ═══ DESKTOP ═══ */}
     <div className="mob-page-desktop" style={{ minHeight: "100vh", background: C.pageBg, color: C.textPrimary, fontFamily: "'Montserrat', sans-serif", opacity: mounted ? 1 : 0, transition: "opacity 0.6s ease" }}>
-      <DesktopNav userName={userName} active="dashboard" onLogout={() => { localStorage.removeItem("lle_user"); router.push("/"); }} />
+      <DesktopNav userName={userName} active="dashboard" onLogout={async () => { localStorage.removeItem("lle_user"); try { await logoutLle(); } catch { /* local logout remains available */ } router.push("/"); }} />
 
       <main style={{ padding: "2.75rem 3.25rem", maxWidth: "1500px", margin: "0 auto" }}>
 
@@ -297,7 +299,7 @@ export default function Dashboard() {
         <span style={{ fontFamily:"'Cormorant Garamond',serif", fontSize:"1.2rem", letterSpacing:"0.35em", color:"var(--theme-accent)", fontWeight:300 }}>LLE</span>
         <div style={{ display:"flex", gap:"0.6rem", alignItems:"center" }}>
           <ThemeSwitcher lightTheme={lightTheme} setLightTheme={setLightTheme} style={{ fontSize: "12px", padding:"0.4rem 0.5rem" }} />
-          <button onClick={() => { localStorage.removeItem("lle_user"); window.location.href = "/"; }} style={{ background:"transparent", border:"1px solid rgba(var(--theme-contrast-rgb),0.06)", color:"var(--theme-text-faint)", fontSize: "10px", letterSpacing:"0.35em", padding:"0.4rem 0.75rem", cursor:"pointer", fontFamily:"inherit", textTransform:"uppercase", fontWeight:600 }}>SAIR</button>
+          <button onClick={async () => { localStorage.removeItem("lle_user"); try { await logoutLle(); } catch { /* local logout remains available */ } window.location.href = "/"; }} style={{ background:"transparent", border:"1px solid rgba(var(--theme-contrast-rgb),0.06)", color:"var(--theme-text-faint)", fontSize: "10px", letterSpacing:"0.35em", padding:"0.4rem 0.75rem", cursor:"pointer", fontFamily:"inherit", textTransform:"uppercase", fontWeight:600 }}>SAIR</button>
         </div>
       </div>
 

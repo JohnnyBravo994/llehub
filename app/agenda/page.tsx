@@ -1,5 +1,8 @@
 "use client";
 
+import { logoutLle } from "../dossier/auth";
+
+import DossierButton from "../dossier/DossierButton";
 import MobTabBar from "../MobTabBar";
 import DesktopNav from "../DesktopNav";
 
@@ -1824,7 +1827,7 @@ export default function AgendaPage() {
     {/* ═══ DESKTOP ═══ */}
     {!modal.open && !materialModal.open && (
     <div className="mob-page-desktop agenda-desktop" style={{ minHeight: "100vh", background: lightTheme ? "#FFFBF7" : "var(--theme-bg)", color: lightTheme ? Colors.textPrimary : Colors.textPrimary, fontFamily: "'Montserrat','Helvetica Neue',sans-serif", opacity: mounted ? 1 : 0, transition: "opacity 0.6s ease" }}>
-      <DesktopNav userName={userName} active="agenda" onLogout={() => { localStorage.removeItem("lle_user"); router.push("/"); }} />
+      <DesktopNav userName={userName} active="agenda" onLogout={async () => { localStorage.removeItem("lle_user"); try { await logoutLle(); } catch { /* local logout remains available */ } router.push("/"); }} />
 
       <main className="agenda-main" style={{ padding: "2.75rem 3.25rem", maxWidth: "1800px", margin: "0 auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
@@ -1942,6 +1945,7 @@ export default function AgendaPage() {
                             {displayCliente(l.cliente_nome) && <span style={{ fontSize: "11px", color: Colors.textSec, letterSpacing: "0.03em" }}>👤 {displayCliente(l.cliente_nome)}</span>}
                             <span style={{ fontSize: "10px", color: Colors.goldDim, letterSpacing: "0.25em", textTransform: "uppercase" }}>Lead · {l.status}</span>
                             <ConflictAlert conflicts={conflictsForLead(l)} />
+                      {userRole !== "limited_novalues" && <div><DossierButton source="lead" id={l.id}/><DossierButton source="lead" id={l.id} quick/></div>}
                           </div>
                         </td>
                         <td style={createTdStyle(lightTheme, { muted: true })} colSpan={4}>—</td>
@@ -1996,6 +2000,7 @@ export default function AgendaPage() {
                         {displayCliente(e.cliente_nome) && <span style={{ fontSize: "11px", color: Colors.textSec, letterSpacing: "0.03em" }}>👤 {displayCliente(e.cliente_nome)}</span>}
                         {!!e.cancelled && <span style={{ fontSize: "10px", color: Colors.red, letterSpacing: "0.2em" }}>[CANCELADO]</span>}
                         <ConflictAlert conflicts={conflictsForEvent(e)} />
+                      {userRole !== "limited_novalues" && <div><DossierButton source="agenda" id={e.id}/><DossierButton source="agenda" id={e.id} quick/></div>}
                       </div>
                     </td>
                     <td style={createTdStyle(lightTheme, { muted: true, nowrap: true })}>{e.time_range || "—"}</td>
@@ -2221,6 +2226,7 @@ export default function AgendaPage() {
                 <div className="mob-card-body">
                   <div className="mob-card-title">{l.title}</div>
                   <ConflictAlert conflicts={conflictsForLead(l)} />
+                      {userRole !== "limited_novalues" && <div><DossierButton source="lead" id={l.id}/><DossierButton source="lead" id={l.id} quick/></div>}
                   {l.local && <div style={{marginTop:"3px",fontSize: "12px",color:"var(--theme-accent)",fontWeight:600,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>📍 {l.local}</div>}
                   {displayCliente(l.cliente_nome) && <div style={{marginTop:"3px",fontSize: "12px",color:"var(--theme-text-muted)",fontWeight:500,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>👤 {displayCliente(l.cliente_nome)}</div>}
                   <div className="mob-card-meta">
@@ -2263,6 +2269,7 @@ export default function AgendaPage() {
                   {e.title.replace(/^\p{Emoji}[\p{Emoji}‍\s]*/u,"")}
                 </div>
                 <ConflictAlert conflicts={conflictsForEvent(e)} />
+                      {userRole !== "limited_novalues" && <div><DossierButton source="agenda" id={e.id}/><DossierButton source="agenda" id={e.id} quick/></div>}
                 {e.venue && <div style={{marginTop:"3px",fontSize: "12px",color:"var(--theme-accent)",fontWeight:600,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>📍 {e.venue}</div>}
                 {displayCliente(e.cliente_nome) && <div style={{marginTop:"3px",fontSize: "12px",color:"var(--theme-text-muted)",fontWeight:500,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>👤 {displayCliente(e.cliente_nome)}</div>}
                 <div className="mob-card-meta">

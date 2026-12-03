@@ -2,13 +2,7 @@
 
 import { useState } from "react";
 
-const USERS: Record<string, { password: string; name: string; role: string }> = {
-  "João":    { password: "Issimple1!",   name: "João",    role: "admin" },
-  "Tânia":   { password: "#Num3r0121!",  name: "Tânia",   role: "admin" },
-  "Soraya":  { password: "SorayaLLE!",   name: "Soraya",  role: "admin" },
-  "Inês":    { password: "InesLLE2407!", name: "Inês",    role: "finance" },
-  "Larissa": { password: "LarissaLLE!",  name: "Larissa", role: "limited_novalues" },
-};
+import { loginLle } from "./dossier/auth";
 
 export default function Home() {
   const [selectedUser, setSelectedUser] = useState("");
@@ -20,8 +14,9 @@ export default function Home() {
     if (!selectedUser || !password) return;
     setIsLoading(true);
     setError("");
-    const u = USERS[selectedUser];
-    if (!u || u.password !== password) {
+    let u;
+    try { u = await loginLle(selectedUser, password); } catch { setError("Não foi possível iniciar sessão. Tenta novamente."); setIsLoading(false); return; }
+    if (!u) {
       setError("Password incorrecta.");
       setIsLoading(false);
       return;

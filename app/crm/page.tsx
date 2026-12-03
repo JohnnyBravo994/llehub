@@ -1,5 +1,7 @@
 "use client";
 
+import { logoutLle } from "../dossier/auth";
+
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import DesktopNav from "../DesktopNav";
@@ -82,7 +84,7 @@ export default function CrmPage() {
 
   return (
     <div style={{ background: "var(--theme-bg)", color: "var(--theme-text)", minHeight: "100vh", fontFamily: "'Montserrat',sans-serif", opacity: mounted ? 1 : 0 }}>
-      <div className="mob-page-desktop"><DesktopNav userName={userName} active="crm" onLogout={() => { localStorage.removeItem("lle_user"); router.push("/"); }} /></div>
+      <div className="mob-page-desktop"><DesktopNav userName={userName} active="crm" onLogout={async () => { localStorage.removeItem("lle_user"); try { await logoutLle(); } catch { /* local logout remains available */ } router.push("/"); }} /></div>
       <main style={{ maxWidth: 1480, margin: "0 auto", padding: "2rem 1.2rem 7rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <div><div style={{ color: "var(--theme-accent)", letterSpacing: "0.3em", fontSize: 11 }}>LLE · COMERCIAL</div>

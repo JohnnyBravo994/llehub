@@ -1,5 +1,7 @@
 "use client";
 
+import { logoutLle } from "../dossier/auth";
+
 import MobTabBar from "../MobTabBar";
 import DesktopNav from "../DesktopNav";
 
@@ -286,7 +288,7 @@ export default function FaturacaoPage() {
     <>
     {/* ═══ DESKTOP ═══ */}
     <div className="mob-page-desktop" style={{ minHeight: "100vh", background: C.pageBg, color: C.textPrimary, fontFamily: "'Montserrat','Helvetica Neue',sans-serif", opacity: mounted ? 1 : 0, transition: "opacity 0.6s ease" }}>
-      <DesktopNav userName={userName} active="faturacao" onLogout={() => { localStorage.removeItem("lle_user"); router.push("/"); }} />
+      <DesktopNav userName={userName} active="faturacao" onLogout={async () => { localStorage.removeItem("lle_user"); try { await logoutLle(); } catch { /* local logout remains available */ } router.push("/"); }} />
 
       <main style={{ padding: "2.75rem 3.25rem", maxWidth: "1500px", margin: "0 auto" }}>
         <div style={{ marginBottom: "1rem", textAlign: "right" }}><a href="/relatorio-mensal" style={{ color: "var(--theme-accent)", border: "1px solid var(--theme-border)", padding: "0.65rem 1rem", textDecoration: "none", fontSize: 11 }}>Relatório financeiro mensal</a></div>
