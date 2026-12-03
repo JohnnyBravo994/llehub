@@ -1905,7 +1905,7 @@ export default function AgendaPage() {
           <div className="agenda-table-wrap">
             <table className="agenda-table" style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
               <colgroup>
-                {[11, 19, 9, 8, 6, 11, 8, 10, 9, 9].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}
+                {[11, 18, 9, 7, 6, 11, 7, 13, 9, 9].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}
               </colgroup>
               <thead>
                 <tr>
@@ -3239,9 +3239,9 @@ function Loading() {
 
 function StatusBadge({ color, label }: { color: string; label: string }) {
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "11px", letterSpacing: "0.2em", padding: "3px 8px", fontWeight: 600, textTransform: "uppercase", background: `${color}18`, color }}>
-      <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: color }} />
-      {label}
+    <span className="agenda-status-badge" style={{ display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "11px", letterSpacing: "0.2em", padding: "3px 8px", fontWeight: 600, textTransform: "uppercase", background: `${color}18`, color }}>
+      <span className="agenda-status-dot" style={{ width: "5px", height: "5px", borderRadius: "50%", background: color }} aria-hidden="true" />
+      <span className="agenda-status-label">{label}</span>
     </span>
   );
 }

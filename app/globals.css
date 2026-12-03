@@ -1360,3 +1360,38 @@ button {
 }
 /* A lista mobile cresce com o conteúdo; a página faz o scroll vertical. */
 .agenda-mobile .mob-list { overflow: visible; }
+
+/* v38: preservar palavras inteiras e o indicador de estado na mesma linha.
+   Estados compostos podem quebrar exclusivamente entre palavras. */
+.agenda-table .agenda-status-badge {
+  display: inline-flex;
+  flex-wrap: nowrap !important;
+  align-items: center;
+  gap: 4px !important;
+  padding: 3px 4px !important;
+  font-size: clamp(9px, 0.72vw, 11px) !important;
+  letter-spacing: 0.09em !important;
+  white-space: normal !important;
+  overflow-wrap: normal;
+  word-break: normal;
+  line-height: 1.35;
+}
+.agenda-table .agenda-status-badge .agenda-status-dot {
+  display: block;
+  flex: 0 0 5px;
+  width: 5px;
+  height: 5px;
+}
+.agenda-table .agenda-status-badge .agenda-status-label {
+  font-size: inherit !important;
+  white-space: normal !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+}
+@media (min-width: 769px) and (max-width: 1000px) {
+  .agenda-table .agenda-status-badge {
+    gap: 3px !important;
+    padding-inline: 1px !important;
+    letter-spacing: 0.025em !important;
+  }
+}
